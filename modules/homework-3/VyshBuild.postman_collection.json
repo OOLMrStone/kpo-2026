@@ -1,0 +1,198 @@
+{
+  "info": {
+    "name": "ВышBuild · ДЗ 3",
+    "description": "Сценарий студента и преподавателя через Gateway. Запустите запросы по порядку.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "assignmentId",
+      "value": "ДЗ-3"
+    },
+    {
+      "key": "assignmentPath",
+      "value": "%D0%94%D0%97-3"
+    },
+    {
+      "key": "submissionId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Gateway доступен",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200 и статус UP\", () => {",
+              "    pm.response.to.have.status(200);",
+              "    pm.expect(pm.response.json().status).to.eql(\"UP\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Сдать корректный Java-файл",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "multipart/form-data; boundary=VyshBuildDemoBoundary"
+          }
+        ],
+        "url": "{{baseUrl}}/api/submissions",
+        "body": {
+          "mode": "raw",
+          "raw": "--VyshBuildDemoBoundary\r\nContent-Disposition: form-data; name=\"assignmentId\"\r\n\r\n{{assignmentId}}\r\n--VyshBuildDemoBoundary\r\nContent-Disposition: form-data; name=\"student\"\r\n\r\nAnna\r\n--VyshBuildDemoBoundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"Main.java\"\r\nContent-Type: text/x-java-source\r\n\r\npublic class Main {}\r\n--VyshBuildDemoBoundary--\r\n"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const assignment = \"ДЗ-\" + Date.now();",
+              "pm.collectionVariables.set(\"assignmentId\", assignment);",
+              "pm.collectionVariables.set(\"assignmentPath\", encodeURIComponent(assignment));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201, отчёт сохранён и проверка пройдена\", () => {",
+              "    pm.response.to.have.status(201);",
+              "    const submission = pm.response.json();",
+              "    pm.expect(submission.status).to.eql(\"PASSED\");",
+              "    pm.expect(submission.report.passed).to.be.true;",
+              "    pm.expect(pm.response.headers.get(\"Location\")).to.eql(\"/api/submissions/\" + submission.id);",
+              "    pm.collectionVariables.set(\"submissionId\", submission.id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Сдать Java-файл с ошибкой",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "multipart/form-data; boundary=VyshBuildDemoBoundary"
+          }
+        ],
+        "url": "{{baseUrl}}/api/submissions",
+        "body": {
+          "mode": "raw",
+          "raw": "--VyshBuildDemoBoundary\r\nContent-Disposition: form-data; name=\"assignmentId\"\r\n\r\n{{assignmentId}}\r\n--VyshBuildDemoBoundary\r\nContent-Disposition: form-data; name=\"student\"\r\n\r\nIvan\r\n--VyshBuildDemoBoundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"Broken.java\"\r\nContent-Type: text/x-java-source\r\n\r\npublic class Broken { int value = ; }\r\n--VyshBuildDemoBoundary--\r\n"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201 и отрицательный отчёт с причиной\", () => {",
+              "    pm.response.to.have.status(201);",
+              "    const submission = pm.response.json();",
+              "    pm.expect(submission.status).to.eql(\"FAILED\");",
+              "    pm.expect(submission.report.passed).to.be.false;",
+              "    pm.expect(submission.report.checks[0].code).to.eql(\"java_syntax\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Прочитать отчёт по первой сдаче",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/submissions/{{submissionId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Возвращает отчёт по нужному UUID\", () => {",
+              "    pm.response.to.have.status(200);",
+              "    const submission = pm.response.json();",
+              "    pm.expect(submission.id).to.eql(pm.collectionVariables.get(\"submissionId\"));",
+              "    pm.expect(submission.report.passed).to.be.true;",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Получить сводку по заданию",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/assignments/{{assignmentPath}}/reports"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Сводка содержит две попытки одного задания\", () => {",
+              "    pm.response.to.have.status(200);",
+              "    const submissions = pm.response.json();",
+              "    pm.expect(submissions).to.have.lengthOf(2);",
+              "    const assignment = pm.collectionVariables.get(\"assignmentId\");",
+              "    pm.expect(submissions.every(item => item.assignmentId === assignment)).to.be.true;",
+              "    pm.expect(submissions.map(item => item.status)).to.have.members([\"PASSED\", \"FAILED\"]);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Запросить отсутствующую сдачу",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/submissions/00000000-0000-0000-0000-000000000000"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Неизвестный UUID возвращает HTTP 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
