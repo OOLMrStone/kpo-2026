@@ -25,3 +25,11 @@
 ./gradlew :modules:homework-2:installDist --console=plain
 modules/homework-2/build/install/homework-2/bin/homework-2
 ```
+
+## Домашнее задание 3. ВышBuild
+
+[Запуск, API и архитектура](modules/homework-3/README.md).
+
+```bash
+docker compose -f modules/homework-3/docker-compose.yml up --build --wait
+```
