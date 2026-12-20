@@ -1,0 +1,116 @@
+name: vyshmarket
+
+x-postgres: &postgres
+  image: postgres:17-alpine
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+    interval: 2s
+    timeout: 3s
+    retries: 25
+
+x-service: &service
+  healthcheck:
+    test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health/readiness"]
+    interval: 3s
+    timeout: 3s
+    retries: 25
+  environment: &service-env
+    RABBITMQ_HOST: rabbitmq
+    RABBITMQ_USER: market
+    RABBITMQ_PASSWORD: market
+
+services:
+  orders-db:
+    <<: *postgres
+    environment:
+      POSTGRES_DB: orders
+      POSTGRES_USER: orders
+      POSTGRES_PASSWORD: orders
+    volumes:
+      - orders-data:/var/lib/postgresql/data
+    networks: [orders-db]
+
+  payments-db:
+    <<: *postgres
+    environment:
+      POSTGRES_DB: payments
+      POSTGRES_USER: payments
+      POSTGRES_PASSWORD: payments
+    volumes:
+      - payments-data:/var/lib/postgresql/data
+    networks: [payments-db]
+
+  rabbitmq:
+    image: rabbitmq:4.2
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: market
+      RABBITMQ_DEFAULT_PASS: market
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 4s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - rabbit-data:/var/lib/rabbitmq
+    networks: [broker]
+
+  orders:
+    <<: *service
+    build:
+      context: ../..
+      dockerfile: modules/homework-4/Dockerfile
+      args:
+        SERVICE: orders
+    environment:
+      <<: *service-env
+      DB_URL: jdbc:postgresql://orders-db:5432/orders
+      DB_USER: orders
+      DB_PASSWORD: orders
+    depends_on:
+      orders-db:
+        condition: service_healthy
+    networks: [http, broker, orders-db]
+
+  payments:
+    <<: *service
+    build:
+      context: ../..
+      dockerfile: modules/homework-4/Dockerfile
+      args:
+        SERVICE: payments
+    environment:
+      <<: *service-env
+      DB_URL: jdbc:postgresql://payments-db:5432/payments
+      DB_USER: payments
+      DB_PASSWORD: payments
+    depends_on:
+      payments-db:
+        condition: service_healthy
+    networks: [http, broker, payments-db]
+
+  gateway:
+    image: nginx:1.28-alpine
+    ports:
+      - "127.0.0.1:${VYSHMARKET_PORT:-8080}:8080"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      orders:
+        condition: service_healthy
+      payments:
+        condition: service_healthy
+    networks: [http]
+
+networks:
+  http:
+  broker:
+  orders-db:
+    internal: true
+  payments-db:
+    internal: true
+
+volumes:
+  orders-data:
+  payments-data:
+  rabbit-data:
